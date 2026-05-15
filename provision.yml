@@ -1,0 +1,65 @@
+---
+# provision.yml
+# Installs Docker on a fresh AWS EC2 Amazon Linux 2 instance
+# Run once: ansible-playbook provision.yml -i inventory.ini
+
+- name: Provision EC2 instance with Docker
+  hosts: webservers
+  become: true
+
+  vars:
+    docker_packages:
+      - docker
+      - python3-pip
+      - git
+
+  tasks:
+
+    - name: Update all system packages
+      yum:
+        name: "*"
+        state: latest
+
+    - name: Install required packages
+      yum:
+        name: "{{ docker_packages }}"
+        state: present
+
+    - name: Install Docker Python SDK (needed for Ansible Docker module)
+      pip:
+        name: docker
+        state: present
+
+    - name: Start and enable Docker service
+      systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Add ec2-user to docker group (run docker without sudo)
+      user:
+        name: ec2-user
+        groups: docker
+        append: true
+
+    - name: Verify Docker is running
+      command: docker --version
+      register: docker_version
+
+    - name: Print Docker version
+      debug:
+        msg: "Docker installed: {{ docker_version.stdout }}"
+
+    - name: Pull latest app image from DockerHub
+      community.docker.docker_image:
+        name: gayatripalde11/devops-automation-suite
+        tag: latest
+        source: pull
+
+    - name: Create app log directory
+      file:
+        path: /var/log/devops-suite
+        state: directory
+        owner: ec2-user
+        group: ec2-user
+        mode: "0755"
